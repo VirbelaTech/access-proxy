@@ -55,7 +55,7 @@ ironrdp-session.features = ["qoiz"]
 base64 = "0.22.1"
 
 [build-dependencies]
-cbindgen = "0.28.0"
+cbindgen = "0.29.4"
 tempfile = "3.19.1"
 
 [features]
