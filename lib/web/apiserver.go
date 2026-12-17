@@ -1058,6 +1058,14 @@ func (h *Handler) bindDefaultEndpoints() {
 	h.GET("/webapi/github/login/web", h.WithRedirect(h.githubLoginWeb))
 	h.GET("/webapi/github/callback", h.WithMetaRedirect(h.githubCallback))
 	h.POST("/webapi/github/login/console", h.WithLimiter(h.githubLoginConsole))
+
+	// Local change: OIDC connector handlers for OSS builds (see oidc_oss.go);
+	// Teleport Enterprise registers its own.
+	if modules.GetModules().BuildType() != modules.BuildEnterprise {
+		h.GET("/webapi/oidc/login/web", h.WithRedirect(h.oidcLoginWeb))
+		h.GET("/webapi/oidc/callback", h.WithMetaRedirect(h.oidcCallback))
+		h.POST("/webapi/oidc/login/console", h.WithLimiter(h.oidcLoginConsole))
+	}
 	// GitHub oauth callback for integrations/authenciated users.
 	h.POST("/webapi/github/integration/callback", h.WithAuth(h.githubIntegrationCallback))
 
