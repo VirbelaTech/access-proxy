@@ -3,18 +3,18 @@ module github.com/gravitational/teleport/integrations/event-handler
 go 1.26.10
 
 require (
-	github.com/alecthomas/kong v1.10.0
+	github.com/alecthomas/kong v1.17.0
 	github.com/gravitational/teleport v0.0.0
 	github.com/gravitational/teleport/api v0.0.0
-	github.com/gravitational/trace v1.5.4
+	github.com/gravitational/trace v1.6.0
 	github.com/jonboulle/clockwork v0.5.0
 	github.com/json-iterator/go v1.1.12
 	github.com/manifoldco/promptui v0.9.0
 	github.com/pelletier/go-toml v1.9.5
 	github.com/peterbourgon/diskv/v3 v3.0.1
-	github.com/sethvargo/go-limiter v1.0.0
-	golang.org/x/time v0.15.0
-	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af
+	github.com/sethvargo/go-limiter v1.2.0
+	golang.org/x/time v0.16.0
+	google.golang.org/protobuf v1.37.0-rc.1
 )
 
 require (
