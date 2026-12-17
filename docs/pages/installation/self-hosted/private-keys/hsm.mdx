@@ -208,9 +208,9 @@ to use.
    ```
 
 1. Use `yubihsm-shell` to create a new
-   [authentication key](https://docs.yubico.com/hardware/yubihsm-2/hsm-2-user-guide/hsm2-core-concepts.html#authentication-key)
+   [authentication key](https://docs.yubico.com/hardware/yubihsm-2/hsm-2-user-guide/hsm2-intro-core-concepts.html#authentication-key-object)
    to be used by Teleport with the necessary
-   [capabilities](https://docs.yubico.com/hardware/yubihsm-2/hsm-2-user-guide/hsm2-core-concepts.html#capability).
+   [capabilities](https://docs.yubico.com/hardware/yubihsm-2/hsm-2-user-guide/hsm2-intro-core-concepts.html#capabilities).
 
    YubiHSM2 comes with a factory default authentication key at slot 1 with password
    `password`. We recommend replacing this or changing the password as soon as
@@ -254,7 +254,7 @@ to use.
 
    ```text
    # /etc/yubihsm_pkcs11.conf
-   connector = https://127.0.0.1:12345
+   connector = http://127.0.0.1:12345
    debug
    ```
 
@@ -292,7 +292,6 @@ auth_service:
       module_path: /opt/cloudhsm/lib/libcloudhsm_pkcs11.so
 
       # token_label should always be "hsm1" for the CloudHSM SDK 5
-      # if you prefer to use SDK version 3, replace this with "cavium"
       token_label: "hsm1"
 
       # pin should be set to the username and password of the Crypto User

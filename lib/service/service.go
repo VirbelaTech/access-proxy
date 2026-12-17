@@ -46,6 +46,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/KimMachineGun/automemlimit/memlimit"
 	"github.com/coreos/go-semver/semver"
 	"github.com/google/renameio/v2"
 	"github.com/google/uuid"
@@ -1552,6 +1553,10 @@ func NewTeleport(cfg *servicecfg.Config) (_ *TeleportProcess, err error) {
 		process.initPyroscope(address)
 	}
 
+	if err := process.initAutoMemLimit(cfg.AutoMemLimit); err != nil {
+		return nil, trace.Wrap(err)
+	}
+
 	if err := process.initDebugService(cfg.DebugService.Enabled); err != nil {
 		return nil, trace.Wrap(err)
 	}
@@ -2013,6 +2018,16 @@ func initAuthUploadHandler(ctx context.Context, auditConfig types.ClusterAuditCo
 		return nil, trace.Wrap(err)
 	}
 
+	// External Audit Storage only supports S3.
+	// Newer versions of Teleport validate on write, but we re-check here so that
+	// EAS config written by an older version can't send session recordings to
+	// local disk instead of the customer's bucket.
+	if externalAuditStorage.IsUsed() && uri.Scheme != teleport.SchemeS3 {
+		return nil, trace.BadParameter(
+			"External Audit Storage session_recordings_uri must use the %q scheme, got %q",
+			teleport.SchemeS3, uri.Scheme)
+	}
+
 	switch uri.Scheme {
 	case teleport.SchemeGCS:
 		config := gcssessions.Config{}
@@ -2197,7 +2212,8 @@ func (process *TeleportProcess) initAuthExternalAuditLog(auditConfig types.Clust
 				return nil, trace.ConvertSystemError(err)
 			}
 			logger, err := events.NewFileLog(events.FileLogConfig{
-				Dir: uri.Path,
+				Dir:   uri.Path,
+				Clock: process.Clock,
 			})
 			if err != nil {
 				return nil, trace.Wrap(err)
@@ -2406,6 +2422,7 @@ func (process *TeleportProcess) initAuthService() error {
 
 		auditServiceConfig := events.AuditLogConfig{
 			Context:                   process.ExitContext(),
+			Clock:                     process.Clock,
 			DataDir:                   filepath.Join(cfg.DataDir, teleport.LogsDir),
 			ServerID:                  hostUUID,
 			UploadHandler:             uploadHandler,
@@ -2471,6 +2488,16 @@ func (process *TeleportProcess) initAuthService() error {
 			return trace.Wrap(err, "parsing env var: "+envUnstableReviewTraits)
 		}
 		unstableFeatures.ReviewTraits = reviewTraits
+	}
+
+	if env := os.Getenv(teleport.EnvVarUnstableIncreasePIVCacheTTL); env != "" {
+		ok, err := strconv.ParseBool(env)
+		if err != nil {
+			return trace.Wrap(err, "parsing env var: "+teleport.EnvVarUnstableIncreasePIVCacheTTL)
+		}
+		if ok {
+			unstableFeatures.OverridePIVCacheTTL = constants.MaxPIVPINCacheTTL
+		}
 	}
 
 	// first, create the AuthServer
@@ -2647,12 +2674,6 @@ func (process *TeleportProcess) initAuthService() error {
 		return trace.Wrap(err)
 	}
 	authServer.SetHeadlessAuthenticationWatcher(headlessAuthenticationWatcher)
-
-	// Local change: OSS builds get our own OIDC login implementation (Teleport
-	// Enterprise registers its own).
-	if modules.GetModules().BuildType() != modules.BuildEnterprise {
-		authServer.SetOIDCService(auth.NewOSSOIDCService(authServer))
-	}
 
 	recordingMetadataService, err := recordingmetadatav1.NewRecordingMetadataService(recordingmetadatav1.RecordingMetadataServiceConfig{
 		Streamer:      authServer,
@@ -3727,6 +3748,7 @@ func (process *TeleportProcess) initSSH() error {
 			regular.SetUseTunnel(conn.UseTunnel()),
 			regular.SetFIPS(cfg.FIPS),
 			regular.SetBPF(ebpf),
+			regular.SetTestLoginShell(cfg.Testing.LoginShell),
 			regular.SetOnHeartbeat(process.OnHeartbeat(teleport.ComponentNode)),
 			regular.SetAllowTCPForwarding(cfg.SSH.AllowTCPForwarding),
 			regular.SetLockWatcher(lockWatcher),
@@ -4466,6 +4488,21 @@ func (process *TeleportProcess) initDebugService(exposeDebugRoutes bool) error {
 	})
 
 	return nil
+}
+
+// initAutoMemLimit autoconfigures Go runtime memory limit to a fraction of
+// cgroups limit (90% by default) and refreshes periodically. If cgroups limit
+// is not set, falls back to no limit, which is Go's default behavior.
+// Explicitly set GOMEMLIMIT env var overrides this.
+func (process *TeleportProcess) initAutoMemLimit(cfg servicecfg.AutoMemLimitConfig) error {
+	if !cfg.Enabled {
+		return nil
+	}
+	_, err := memlimit.Set(
+		memlimit.WithRatio(cfg.Ratio),
+		memlimit.WithRefreshInterval(process.ExitContext(), cfg.RefreshInterval),
+	)
+	return trace.Wrap(err, "setting Go memory limit from cgroup memory limit (unset TELEPORT_UNSTABLE_AUTO_MEMLIMIT to disable)")
 }
 
 func (process *TeleportProcess) initTracingService() error {
@@ -6959,7 +6996,7 @@ func (process *TeleportProcess) initApps() {
 		var applications types.Apps
 		for _, app := range process.Config.Apps.Apps {
 			isScopedApp := scopePin.GetScope() != ""
-			if err := validateScopedAppRegistration(isScopedApp, app.Name, app.PublicAddr, app.Cloud, app.MCP, app.LLM, app.RequiredAppNames); err != nil {
+			if err := validateScopedAppRegistration(isScopedApp, app.Name, app.PublicAddr, app.MCP, app.LLM, app.RequiredAppNames); err != nil {
 				return trace.Wrap(err)
 			}
 
@@ -7098,6 +7135,7 @@ func (process *TeleportProcess) initApps() {
 			TLSConfig:         tlsConfig,
 			CipherSuites:      process.Config.CipherSuites,
 			HostID:            conn.HostUUID(),
+			TargetHostScope:   scopePin.GetScope(),
 			Emitter:           asyncEmitter,
 			ConnectionMonitor: connMonitor,
 			ServiceComponent:  teleport.ComponentApp,
@@ -7208,16 +7246,12 @@ func (process *TeleportProcess) initApps() {
 }
 
 // TODO(williamo/scopes): Update this validate function when we add support for these features.
-func validateScopedAppRegistration(isScoped bool, appName string, publicAddr, cloud string, mcp *types.MCP, llm *types.LLM, requiredApps []string) error {
+func validateScopedAppRegistration(isScoped bool, appName string, publicAddr string, mcp *types.MCP, llm *types.LLM, requiredApps []string) error {
 	if !isScoped {
 		return nil
 	}
 	if publicAddr != "" {
 		return trace.BadParameter("app %q is scoped and must not set public_addr; it is derived from the app name and scope", appName)
-	}
-
-	if cloud == types.CloudGCP || cloud == types.CloudAzure {
-		return trace.BadParameter("app %q is scoped and does not support Azure or GCP applications", appName)
 	}
 	if mcp != nil {
 		return trace.BadParameter("app %q is scoped and does not support mcp applications", appName)

@@ -4547,12 +4547,6 @@ func (a *ScopedServerWithRoles) generateUserCerts(ctx context.Context, req proto
 			// usages that have not been fully thought through or tested yet.
 			return nil, trace.Wrap(services.ErrScopedIdentity, "generating scoped user cert for unsupported usage %q", req.Usage)
 		}
-
-		// Scoped identities cannot access Azure or GCP cloud apps yet.
-		// TODO(williamo/scopes): add support for Azure and GCP.
-		if req.RouteToApp.AzureIdentity != "" || req.RouteToApp.GCPServiceAccount != "" {
-			return nil, trace.Wrap(services.ErrScopedIdentity, "generating scoped user cert for cloud app access")
-		}
 	}
 
 	hasAdminRole := !isScoped && authz.HasBuiltinRole(*unscopedCtx, string(types.RoleAdmin))
@@ -5028,6 +5022,7 @@ func (a *ScopedServerWithRoles) generateUserCerts(ctx context.Context, req proto
 	// If the cert is renewable, process any bot instance updates (generation
 	// counter, auth records, etc). `updateBotInstance()` may modify certain
 	// `certReq` attributes (generation, botInstanceID).
+	var commitFn func() error
 	if certReq.Renewable {
 		currentIdentityGeneration := a.scopedContext.Identity.GetIdentity().Generation
 
@@ -5044,11 +5039,12 @@ func (a *ScopedServerWithRoles) generateUserCerts(ctx context.Context, req proto
 		// joining bots, and we do not support `token` join method for scoped
 		// bots.
 		botScope := ""
-		if err := a.authServer.updateBotInstance(
+		commitFn, err = a.authServer.updateBotInstance(
 			ctx, &certReq, user.GetName(), certReq.BotName,
 			certReq.BotInstanceID, nil, int32(currentIdentityGeneration),
 			botScope,
-		); err != nil {
+		)
+		if err != nil {
 			return nil, trace.Wrap(err)
 		}
 	}
@@ -5056,6 +5052,12 @@ func (a *ScopedServerWithRoles) generateUserCerts(ctx context.Context, req proto
 	certs, err := a.authServer.GenerateUserCerts(ctx, certReq)
 	if err != nil {
 		return nil, trace.Wrap(err)
+	}
+
+	if commitFn != nil {
+		if err := commitFn(); err != nil {
+			return nil, trace.Wrap(err)
+		}
 	}
 
 	return certs, nil
@@ -6459,7 +6461,7 @@ func (a *ServerWithRoles) SetAuthPreference(ctx context.Context, newAuthPref typ
 		return trace.Wrap(err)
 	}
 
-	if err := services.ValidateAuthPreference(newAuthPref); err != nil {
+	if err := services.ValidateAuthPreference(newAuthPref, a.authServer.maxPIVCacheTTL); err != nil {
 		return trace.Wrap(err)
 	}
 

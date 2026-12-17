@@ -99,6 +99,9 @@ const (
 	// MetricTotalInstances provides an instance count
 	MetricTotalInstances = "total_instances"
 
+	// MetricInventoryInstanceServices provides a count of inventory connections advertising each service
+	MetricInventoryInstanceServices = "inventory_instance_services"
+
 	// MetricEnrolledInUpgrades provides total number of instances that advertise an upgrader.
 	MetricEnrolledInUpgrades = "enrolled_in_upgrades"
 
@@ -163,6 +166,9 @@ const (
 
 	// MetricBackendWatcherQueues is a metric with backend watcher queues sizes
 	MetricBackendWatcherQueues = "backend_watcher_queues_total"
+
+	// MetricBackendWatcherClosed counts backend watchers closed by the buffer, labeled by reason
+	MetricBackendWatcherClosed = "backend_watcher_closed_total"
 
 	// MetricBackendRequests measures count of backend requests
 	MetricBackendRequests = "backend_requests"
@@ -362,6 +368,9 @@ const (
 	// TagCacheComponent is a prometheus label for the cache component
 	TagCacheComponent = "cache_component"
 
+	// TagReason is a prometheus label for the reason an event occurred
+	TagReason = "reason"
+
 	// TagType is a prometheus label for type of resource or tunnel connected
 	TagType = "type"
 
@@ -370,6 +379,9 @@ const (
 
 	// TagClient is a prometheus label to indicate what client the metric is tied to
 	TagClient = "client"
+
+	// TagVolume is a prometheus label for a cache fanout volume class (high or low)
+	TagVolume = "volume"
 
 	// TagInstallMethods is a prometheus label to indicate what installation methods
 	// were used for the agent.

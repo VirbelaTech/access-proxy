@@ -111,6 +111,7 @@ import (
 	"github.com/gravitational/teleport/session/shell"
 	"github.com/gravitational/teleport/tool/common"
 	"github.com/gravitational/teleport/tool/common/fido2"
+	"github.com/gravitational/teleport/tool/common/recordingsearch"
 	"github.com/gravitational/teleport/tool/common/touchid"
 	"github.com/gravitational/teleport/tool/common/webauthnwin"
 )
@@ -602,6 +603,9 @@ type CLIConf struct {
 	// recordingsSince is a duration which sets the time into the past in which to list session recordings
 	recordingsSince string
 
+	// recordingsSearch holds the filters and output settings for recording searches.
+	recordingsSearch recordingsearch.SearchConfig
+
 	// command is the selected command (and subcommands) parsed from command
 	// line args. Note that this command does not contain the binary (e.g. tsh).
 	command string
@@ -879,28 +883,29 @@ const (
 	beamsIDEEnvVar            = "TELEPORT_BEAMS_IDE"
 	// TELEPORT_SITE uses the older deprecated "site" terminology to refer to a
 	// cluster. All new code should use TELEPORT_CLUSTER instead.
-	siteEnvVar                = "TELEPORT_SITE"
-	userEnvVar                = "TELEPORT_USER"
-	addKeysToAgentEnvVar      = "TELEPORT_ADD_KEYS_TO_AGENT"
-	useLocalSSHAgentEnvVar    = "TELEPORT_USE_LOCAL_SSH_AGENT"
-	globalTshConfigEnvVar     = "TELEPORT_GLOBAL_TSH_CONFIG"
-	mfaModeEnvVar             = "TELEPORT_MFA_MODE"
-	mlockModeEnvVar           = "TELEPORT_MLOCK_MODE"
-	identityFileEnvVar        = "TELEPORT_IDENTITY_FILE"
-	gcloudSecretEnvVar        = "TELEPORT_GCLOUD_SECRET"
-	awsAccessKeyIDEnvVar      = "TELEPORT_AWS_ACCESS_KEY_ID"
-	awsSecretAccessKeyEnvVar  = "TELEPORT_AWS_SECRET_ACCESS_KEY"
-	awsRegionEnvVar           = "TELEPORT_AWS_REGION"
-	awsKeystoreEnvVar         = "TELEPORT_AWS_KEYSTORE"
-	awsWorkgroupEnvVar        = "TELEPORT_AWS_WORKGROUP"
-	awsLoginInteractive       = "TELEPORT_AWS_LOGIN_INTERACTIVE"
-	proxyKubeConfigEnvVar     = "TELEPORT_KUBECONFIG"
-	noResumeEnvVar            = "TELEPORT_NO_RESUME"
-	requestModeEnvVar         = "TELEPORT_REQUEST_MODE"
-	mcpClientConfigEnvVar     = "TELEPORT_MCP_CLIENT_CONFIG"
-	mcpConfigJSONFormatEnvVar = "TELEPORT_MCP_CONFIG_JSON_FORMAT"
-	toolsCheckUpdateEnvVar    = "TELEPORT_TOOLS_CHECK_UPDATE"
-	proxyStatusOutputEnvVar   = "TELEPORT_PROXY_LOG_OUTPUT"
+	siteEnvVar                    = "TELEPORT_SITE"
+	userEnvVar                    = "TELEPORT_USER"
+	addKeysToAgentEnvVar          = "TELEPORT_ADD_KEYS_TO_AGENT"
+	useLocalSSHAgentEnvVar        = "TELEPORT_USE_LOCAL_SSH_AGENT"
+	globalTshConfigEnvVar         = "TELEPORT_GLOBAL_TSH_CONFIG"
+	mfaModeEnvVar                 = "TELEPORT_MFA_MODE"
+	mlockModeEnvVar               = "TELEPORT_MLOCK_MODE"
+	identityFileEnvVar            = "TELEPORT_IDENTITY_FILE"
+	gcloudSecretEnvVar            = "TELEPORT_GCLOUD_SECRET"
+	awsAccessKeyIDEnvVar          = "TELEPORT_AWS_ACCESS_KEY_ID"
+	awsSecretAccessKeyEnvVar      = "TELEPORT_AWS_SECRET_ACCESS_KEY"
+	awsRegionEnvVar               = "TELEPORT_AWS_REGION"
+	awsKeystoreEnvVar             = "TELEPORT_AWS_KEYSTORE"
+	awsWorkgroupEnvVar            = "TELEPORT_AWS_WORKGROUP"
+	awsLoginInteractive           = "TELEPORT_AWS_LOGIN_INTERACTIVE"
+	proxyKubeConfigEnvVar         = "TELEPORT_KUBECONFIG"
+	noResumeEnvVar                = "TELEPORT_NO_RESUME"
+	requestModeEnvVar             = "TELEPORT_REQUEST_MODE"
+	mcpClientConfigEnvVar         = "TELEPORT_MCP_CLIENT_CONFIG"
+	mcpConfigJSONFormatEnvVar     = "TELEPORT_MCP_CONFIG_JSON_FORMAT"
+	toolsCheckUpdateEnvVar        = "TELEPORT_TOOLS_CHECK_UPDATE"
+	proxyStatusOutputEnvVar       = "TELEPORT_PROXY_LOG_OUTPUT"
+	disableHardwareKeyAgentEnvVar = "TELEPORT_DISABLE_HARDWARE_KEY_AGENT"
 
 	proxyStatusOutputDefault = "stderr"
 	proxyStatusOutputStdout  = "stdout"
@@ -1000,6 +1005,7 @@ func Run(ctx context.Context, args []string, opts ...CliOption) error {
 	app.Flag("option", "").Short('o').Hidden().AllowDuplicate().PreAction(func(ctx *kingpin.ParseContext) error {
 		return trace.BadParameter("invalid flag, perhaps you want to use this flag as tsh ssh -o?")
 	}).String()
+	app.Flag("no-piv-agent", "When using Hardware keys, do not attempt to use a local PIV agent when available.").Hidden().Envar(disableHardwareKeyAgentEnvVar).BoolVar(&cf.disableHardwareKeyAgentClient)
 
 	app.Flag("ttl", "Minutes to live for a session.").Int32Var(&cf.MinsToLive)
 	app.Flag("identity", "Identity file.").Short('i').Envar(identityFileEnvVar).StringVar(&cf.IdentityFileIn)
@@ -1198,6 +1204,8 @@ func Run(ctx context.Context, args []string, opts ...CliOption) error {
 	lsRecordings.Flag("to-utc", fmt.Sprintf("End of time range in which recordings are listed. Format %s. Defaults to current time.", defaults.TshTctlSessionListTimeFormat)).StringVar(&cf.ToUTC)
 	lsRecordings.Flag("limit", fmt.Sprintf("Maximum number of recordings to show. Default %s.", defaults.TshTctlSessionListLimit)).Default(defaults.TshTctlSessionListLimit).IntVar(&cf.maxRecordingsToShow)
 	lsRecordings.Flag("last", "Duration into the past from which session recordings should be listed. Format \"5h30m40s\".").StringVar(&cf.recordingsSince)
+	searchRecordings := cf.recordingsSearch.Register(recordings)
+	searchRecordings.Flag("cluster", clusterHelp).Short('c').StringVar(&cf.SiteName)
 	exportRecordings := recordings.Command("export", "Export recorded desktop sessions to video.")
 	exportRecordings.Flag("encoder", "The video encoder to use.").Default("auto").EnumVar(&cf.Format, "ffmpeg", "avi", "auto")
 	exportRecordings.Flag("out", "Override output file name.").StringVar(&cf.OutFile)
@@ -1974,6 +1982,8 @@ func Run(ctx context.Context, args []string, opts ...CliOption) error {
 		err = onApps(&cf)
 	case lsRecordings.FullCommand():
 		err = onRecordings(&cf)
+	case searchRecordings.FullCommand():
+		err = onSearchRecordings(&cf)
 	case exportRecordings.FullCommand():
 		err = onExportRecording(&cf)
 	case appLogin.FullCommand():
@@ -2470,10 +2480,6 @@ func onLogin(cf *CLIConf, reExecArgs ...string) (err error) {
 		autoRequest = false
 		cf.DesiredRoles = ""
 	}
-
-	// For login operations, we use the hardware key
-	// service directly instead of the agent.
-	cf.disableHardwareKeyAgentClient = true
 
 	if cf.IdentityFileIn != "" {
 		err := flattenIdentity(cf)
@@ -4207,16 +4213,42 @@ func serializeSessions(sessions []types.SessionTracker, format string, w io.Writ
 }
 
 func printSessions(output io.Writer, sessions []types.SessionTracker) {
-	table := asciitable.MakeTable([]string{"ID", "Kind", "Created", "User", "Target", "Address"})
-	for _, s := range sessions {
-		table.AddRow([]string{
-			s.GetSessionID(),
-			string(s.GetSessionKind()),
-			humanize.Time(s.GetCreated()),
-			s.GetHostUser(),
-			target(s),
-			address(s),
-		})
+	var withUserScope, withTargetScope bool
+	for _, session := range sessions {
+		withUserScope = withUserScope || session.GetHostUserScope() != ""
+		withTargetScope = withTargetScope || session.GetTargetHostScope() != ""
+		if withUserScope && withTargetScope {
+			break
+		}
+	}
+
+	columns := []string{"ID", "Kind", "Created", "User"}
+	if withUserScope {
+		columns = append(columns, "User Scope")
+	}
+	columns = append(columns, "Target")
+	if withTargetScope {
+		columns = append(columns, "Target Scope")
+	}
+	columns = append(columns, "Address")
+
+	table := asciitable.MakeTable(columns)
+	for _, session := range sessions {
+		row := []string{
+			session.GetSessionID(),
+			string(session.GetSessionKind()),
+			humanize.Time(session.GetCreated()),
+			session.GetHostUser(),
+		}
+		if withUserScope {
+			row = append(row, session.GetHostUserScope())
+		}
+		row = append(row, target(session))
+		if withTargetScope {
+			row = append(row, session.GetTargetHostScope())
+		}
+		row = append(row, address(session))
+		table.AddRow(row)
 	}
 
 	tableOutput := table.AsBuffer().String()
@@ -6415,6 +6447,26 @@ func serializeAppsWithClusters(apps []appListing, format string) (string, error)
 		out, err = yaml.Marshal(apps)
 	}
 	return string(out), trace.Wrap(err)
+}
+
+func onSearchRecordings(cf *CLIConf) error {
+	tc, err := makeClient(cf)
+	if err != nil {
+		return trace.Wrap(err)
+	}
+
+	return trace.Wrap(client.RetryWithRelogin(cf.Context, tc, func() error {
+		clusterClient, err := tc.ConnectToCluster(cf.Context)
+		if err != nil {
+			return trace.Wrap(err)
+		}
+		defer clusterClient.Close()
+
+		authClient := clusterClient.CurrentCluster()
+		return trace.Wrap(cf.recordingsSearch.Run(cf.Context,
+			authClient.SessionSearchServiceClient(), authClient.SummarizerServiceClient(),
+			cf.Stdout(), cf.Stderr()))
+	}))
 }
 
 func onRecordings(cf *CLIConf) error {
