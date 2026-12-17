@@ -19,7 +19,7 @@ Licensed under the GNU Affero General Public License v3.0, as upstream (see
 - Tests and a fake identity provider: `lib/auth/oidc_oss_test.go`,
   `lib/auth/internal/fakegoogle/`.
 - Links to this source code on the web sign-in page and in the navigation footer.
-- Upstream's GitHub workflow removed.
+- Upstream's `.github` directory (workflow, bots, templates) removed.
 
 The complete difference from upstream is the diff between the most recent
 "Upstream source" commit and the commits after it.
