@@ -1,3 +1,8 @@
+> **Unofficial, modified build of Teleport.** Not affiliated with or endorsed by
+> Gravitational, Inc. Based on upstream 18.11.14; see
+> [MODIFICATIONS.md](MODIFICATIONS.md) for what changed and how to build it.
+> Official project: https://github.com/gravitational/teleport
+
 Teleport provides connectivity, authentication, access controls and audit for infrastructure.
 
 Here is why you might use Teleport:

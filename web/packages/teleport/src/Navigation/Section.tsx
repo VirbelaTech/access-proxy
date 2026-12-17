@@ -34,6 +34,7 @@ import { HoverTooltip, IconTooltip } from 'design/Tooltip';
 import { PoweredByTeleportLogo } from 'teleport/components/PoweredByTeleportLogo';
 import { SlidingSidePanel } from 'teleport/components/SlidingSidePanel';
 import cfg from 'teleport/config';
+import { SOURCE_CODE_URL } from 'teleport/sourceCode';
 
 import { CategoryIcon } from './CategoryIcon';
 import {
@@ -472,7 +473,16 @@ function AGPLFooter() {
         <>
           {/* This is an independently compiled AGPL-3.0 version of Teleport. You */}
           {/* can find the official release on{' '} */}
-          This is an independently compiled AGPL-3.0 version of Teleport.
+          This is a modified, independently compiled AGPL-3.0 version of
+          Teleport.{' '}
+          <Text
+            as="a"
+            href={SOURCE_CODE_URL}
+            target="_blank"
+            color={theme.colors.interactive.solid.accent.default}
+          >
+            Source code
+          </Text>
           <br />
           Visit{' '}
           <Text

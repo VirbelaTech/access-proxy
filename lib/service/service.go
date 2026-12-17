@@ -2675,6 +2675,12 @@ func (process *TeleportProcess) initAuthService() error {
 	}
 	authServer.SetHeadlessAuthenticationWatcher(headlessAuthenticationWatcher)
 
+	// Local change: OSS builds get our own OIDC login implementation (Teleport
+	// Enterprise registers its own).
+	if modules.GetModules().BuildType() != modules.BuildEnterprise {
+		authServer.SetOIDCService(auth.NewOSSOIDCService(authServer))
+	}
+
 	recordingMetadataService, err := recordingmetadatav1.NewRecordingMetadataService(recordingmetadatav1.RecordingMetadataServiceConfig{
 		Streamer:      authServer,
 		UploadHandler: authServer,

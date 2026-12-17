@@ -25,6 +25,7 @@ import { FieldCheckbox } from 'shared/components/FieldCheckbox';
 import FormLogin from 'teleport/components/FormLogin';
 import { LogoHero } from 'teleport/components/LogoHero';
 import cfg from 'teleport/config';
+import { SOURCE_CODE_URL } from 'teleport/sourceCode';
 
 import Motd from './Motd';
 import useLogin, { State } from './useLogin';
@@ -92,6 +93,14 @@ export function LoginComponent({
           primaryAuthType={primaryAuthType}
           scope={scope}
         />
+      )}
+      {cfg.edition === 'oss' && (
+        <Text textAlign="center" mt={3} mb={4} color="text.slightlyMuted">
+          Modified, unofficial AGPL-3.0 build of Teleport.{' '}
+          <Link href={SOURCE_CODE_URL} target="_blank">
+            Source code
+          </Link>
+        </Text>
       )}
     </>
   );

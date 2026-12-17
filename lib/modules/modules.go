@@ -450,6 +450,9 @@ func (p *defaultModules) Features() Features {
 			entitlements.Desktop:            {Enabled: true, Limit: 0},
 			entitlements.JoinActiveSessions: {Enabled: true, Limit: 0},
 			entitlements.K8s:                {Enabled: true, Limit: 0},
+			// Local change: OIDC sign-in is provided by our own OIDCService
+			// implementation (lib/auth/oidc_oss.go), not the enterprise module.
+			entitlements.OIDC: {Enabled: true, Limit: 0},
 		},
 	}
 }
