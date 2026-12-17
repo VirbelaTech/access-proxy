@@ -1,0 +1,13 @@
+clusterName: example.teleport.sh
+token: example-token
+teleportProxyAddress: example.teleport.sh:443
+debug: true
+workloadIdentitySelector:
+  labels:
+    foo: bar
+    fizz: buzz
+
+dnsConfig:
+  options:
+    - name: ndots
+      value: "2"

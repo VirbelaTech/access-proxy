@@ -1,0 +1,378 @@
+---
+title: Creating an Access List for Just-in-Time Access
+sidebar_label: Just-in-Time Access Lists
+sidebar_position: 2
+description: Creates an Access List whose members can request temporary access to a defined set of resources, using the Teleport Web UI, tctl, or Terraform.
+tags:
+ - how-to
+ - identity-governance
+ - privileged-access
+ - access-requests
+enterprise: Identity Governance
+page_type: how-to
+---
+
+The **Just-in-Time Access Guide** creates an Access List whose members are required
+to request access to a defined set of resources, rather than being granted that
+access automatically. The list's members submit an
+[Access Request](../access-requests/access-requests.mdx); the list's owners
+review and approve or deny it. Once approved, the member receives temporary
+access bounded by the request's TTL, capped by the member's remaining Teleport
+session.
+
+In this guide, you will:
+
+- Decide when a Just-in-Time Access List is the right fit
+- Create one using the Teleport Web UI, `tctl`, or Terraform
+- Verify the request-and-approval experience as a member
+
+{/* lint ignore page-structure remark-lint */}
+
+## When to use this flow
+
+Use a Just-in-Time Access List when:
+
+- The resources are sensitive enough that members should justify each access event.
+- You want a clear audit trail of *who requested what, when, and who approved it*.
+- You want a single list to govern who can request the access, with periodic
+  reviews so the membership is reaffirmed rather than left to drift.
+- You'd rather have Teleport generate the supporting roles than write role specs
+  by hand.
+
+If members instead need access immediately on login for the duration of their
+session, use the [Standing Access Guide](./standing-access-list.mdx) instead.
+
+## Prerequisites
+
+(!docs/pages/includes/edition-prereqs-tabs.mdx edition="Teleport Enterprise (v18.8.0 or higher)" optionalClientNote=", required only if creating the list with \`tctl\` or Terraform"!)
+
+(!docs/pages/identity-governance/access-lists/includes/preset-prerequisites.mdx!)
+
+## Step 1/2. Create the Access List
+
+Choose how to create the list.
+
+<Tabs queryString="method">
+<TabItem value="webui" label="Web UI">
+
+In the Teleport Web UI, hover over **Add New** from the sidebar menu then click **Access List**.
+
+Enter a name and optional description for the list.
+
+Click **Just-in-Time Access Guide** and click **Start Guide**.
+
+The guide steps you through:
+
+1. **Define Access to Resources** — for each resource type, specify the matching
+   criteria. Most resource types are matched by
+   [labels](../../zero-trust-access/rbac-get-started/labels.mdx); others may ask
+   you to select the resource itself. Members can request access to anything that
+   matches.
+
+   (!docs/pages/identity-governance/access-lists/includes/preview-resources-warning.mdx!)
+
+1. **Define Resource Identities or Principals** — for resource types that need
+   them (e.g. SSH logins, database users, Kubernetes users/groups, etc.), specify
+   which principals members can use to connect once their request is approved.
+
+1. **Basic Information** — confirm the name and description of the Access List,
+   and select the next review date. Periodic reviews are how list owners reaffirm
+   that the right members are still on the list.
+
+1. **Define Membership** — add the users who should be eligible to request access
+   through this list.
+
+1. **Define Ownership** — add the users responsible for managing the list,
+   reviewing membership, and reviewing Access Requests submitted through this
+   list.
+
+At the final **Deployment** step, click **Create Access List Now**. The list is
+created directly via the Teleport API and is immediately active.
+
+</TabItem>
+<TabItem value="tctl" label="tctl">
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-acl-create-version.mdx!)
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-login.mdx!)
+
+The following command creates a list where `bob` must submit an Access Request
+to reach SSH servers labeled `env: test`, and `alice` reviews it. Once `alice`
+approves, `bob` can connect to those servers as the `ubuntu` OS user for the
+lifetime of the request. Substitute the usernames, roles, labels, and logins
+with ones that suit your cluster:
+
+```code
+$ tctl acl create \
+    --access-type access-request \
+    --title "On-call access for support engineers" \
+    --description "Request temporary access to test servers." \
+    --audit-frequency 6 \
+    --audit-day 1 \
+    --owners alice \
+    --owner-required-roles manager \
+    --members bob \
+    --member-required-roles engineer \
+    --node-labels env=test \
+    --logins ubuntu
+```
+
+See [`tctl acl create`](../../reference/cli/tctl.mdx#tctl-acl-create) for the
+full list of flags.
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-flags-note.mdx!)
+
+</TabItem>
+<TabItem value="terraform" label="Terraform">
+
+`tctl acl create` accepts `--iac terraform` as of `tctl` v18.11.1.
+
+Optionally, use the **Web UI** guided flow to generate Terraform
+configuration. The **Web UI** displays the generated configuration as you work through
+each step. At the final **Deployment** step, choose Terraform for instructions
+to apply it.
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-iac-terraform-intro.mdx!)
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-login.mdx!)
+
+The following command generates Terraform configuration for a list where `bob`
+must submit an Access Request to reach SSH servers labeled `env: test`, and
+`alice` reviews it. Once `alice` approves, `bob` can connect to those servers as
+the `ubuntu` OS user for the lifetime of the request. Substitute the usernames,
+roles, labels, and logins with ones that suit your cluster:
+
+```code
+$ tctl acl create \
+    --access-type access-request \
+    --title "On-call access for support engineers" \
+    --description "Request temporary access to test servers." \
+    --owners alice \
+    --owner-required-roles manager \
+    --members bob \
+    --member-required-roles engineer \
+    --node-labels env=test \
+    --logins ubuntu \
+    --iac terraform > access-list.tf
+```
+
+See [`tctl acl create`](../../reference/cli/tctl.mdx#tctl-acl-create) for the
+full list of flags.
+
+The dry-run output is a complete Terraform configuration: a provider block, the
+role definitions this Just-in-Time Access List needs, the Access List itself, and
+one member resource per user you passed to `--members`. The provider's `addr` is
+filled in from the cluster `tctl` is talking to, so your output will be similar
+to the following (Teleport automatically generates the Access List UUID, so the
+UUID and any names containing it will differ):
+
+```hcl
+# Terraform config for creating an Access List with just-in-time (JIT) access.
+# Members must submit an access request for temporary access to Teleport resources,
+# subject to approval by the owners.
+
+terraform {
+  required_providers {
+    teleport = {
+      source  = "terraform.releases.teleport.dev/gravitational/teleport"
+      version = "~> (=teleport.major_version=).0"
+    }
+  }
+}
+
+provider "teleport" {
+  addr = "teleport.example.com:443"
+}
+
+resource "teleport_role" "access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  version = "v8"
+
+  metadata = {
+    name = "access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    labels = {
+      "teleport.dev/iac-tool"                = "terraform"
+      "teleport.internal/access-list-preset" = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    }
+  }
+
+  spec = {
+    options = {
+      max_session_ttl    = "30h0m0s"
+      cert_format        = "standard"
+      enhanced_recording = ["command", "network"]
+      record_session = {
+        desktop = true
+        default = "best_effort"
+      }
+      desktop_clipboard         = true
+      desktop_directory_sharing = true
+      ssh_file_copy             = true
+    }
+    allow = {
+      logins = ["ubuntu"]
+      node_labels = {
+        env = ["test"]
+      }
+    }
+  }
+}
+
+# A role that requires requesting access to resources (assigned to members).
+resource "teleport_role" "requester-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  version = "v8"
+
+  metadata = {
+    name = "requester-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    labels = {
+      "teleport.dev/iac-tool"                = "terraform"
+      "teleport.internal/access-list-preset" = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    }
+  }
+
+  spec = {
+    options = {
+      max_session_ttl    = "30h0m0s"
+      cert_format        = "standard"
+      enhanced_recording = ["command", "network"]
+      record_session = {
+        desktop = true
+        default = "best_effort"
+      }
+      desktop_clipboard         = true
+      desktop_directory_sharing = true
+      ssh_file_copy             = true
+    }
+    allow = {
+      request = {
+        search_as_roles = ["access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+      }
+    }
+  }
+}
+
+# A role that allows reviewing access requests (assigned to owners).
+resource "teleport_role" "reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  version = "v8"
+
+  metadata = {
+    name = "reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    labels = {
+      "teleport.dev/iac-tool"                = "terraform"
+      "teleport.internal/access-list-preset" = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    }
+  }
+
+  spec = {
+    options = {
+      max_session_ttl    = "30h0m0s"
+      cert_format        = "standard"
+      enhanced_recording = ["command", "network"]
+      record_session = {
+        desktop = true
+        default = "best_effort"
+      }
+      desktop_clipboard         = true
+      desktop_directory_sharing = true
+      ssh_file_copy             = true
+    }
+    allow = {
+      review_requests = {
+        roles            = ["access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+        preview_as_roles = ["access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+      }
+    }
+  }
+}
+
+resource "teleport_access_list" "acl-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  header = {
+    kind    = "access_list"
+    version = "v1"
+    metadata = {
+      name = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+      labels = {
+        "teleport.dev/iac-tool"                      = "terraform"
+        "teleport.internal/access-list-preset"       = "short-term"
+        "teleport.internal/access-list-preset-roles" = "reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789,requester-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789,access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+      }
+    }
+  }
+
+  spec = {
+    description = "Request temporary access to test servers."
+    owners = [{
+      membership_kind = "1"
+      name            = "alice"
+    }]
+    membership_requires = {
+      roles = ["engineer"]
+    }
+    ownership_requires = {
+      roles = ["manager"]
+    }
+    grants = {
+      roles = ["requester-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+    }
+    title = "On-call access for support engineers"
+    owner_grants = {
+      roles = ["reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+    }
+    type = "static"
+  }
+}
+
+resource "teleport_access_list_member" "acl-member-bob_86c6a0d4" {
+  depends_on = [teleport_access_list.acl-0a1b2c3d-4e5f-6789-abcd-ef0123456789]
+
+  header = {
+    kind    = "access_list_member"
+    version = "v1"
+    metadata = {
+      name = "bob"
+    }
+  }
+
+  spec = {
+    access_list     = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    membership_kind = "1"
+  }
+}
+```
+
+(!docs/pages/identity-governance/access-lists/includes/terraform-apply.mdx!)
+
+</TabItem>
+</Tabs>
+
+(!docs/pages/identity-governance/access-lists/includes/editing-roles-warning.mdx!)
+
+## Step 2/2. Verify the request flow
+
+Log in as one of the **members** you added. The resources the list covers should
+appear in the resource list with a **Request Access** button rather than a direct
+connect button.
+
+1. Submit a request for one of the resources, optionally providing a reason.
+1. Log in as one of the **owners** and approve the request. (The JIT preset
+   grants owners a `reviewer` role automatically, which is what lets them
+   approve.)
+1. Back as the member, assume the approved request. You now have temporary access
+   to the resource; once the request expires or your
+   session ends, the access is gone.
+
+## Next steps
+
+- Create an Access List whose members get access on login with the
+  [Standing Access Guide](./standing-access-list.mdx).
+- Create an Access List by assigning existing roles directly with the
+  [Custom Form](./custom-access-list.mdx).
+- Learn more about how members request and reviewers approve access in
+  [Access Requests](../access-requests/access-requests.mdx).
+- Auto-approve low-risk requests with
+  [automatic reviews](../access-requests/automatic-reviews.mdx).
+- Route request notifications with
+  [notification routing rules](../access-requests/notification-routing-rules.mdx).
+- Group members by inheriting access from other lists with
+  [nested Access Lists](./nested-access-lists.mdx).
+- Learn more about managing Access Lists as code with the
+  [Terraform provider and Kubernetes operator](../../configuration/resource-guides/access-list.mdx).

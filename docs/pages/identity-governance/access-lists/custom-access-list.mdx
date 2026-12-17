@@ -1,0 +1,270 @@
+---
+title: Creating a Custom Access List
+sidebar_label: Custom Access Lists
+sidebar_position: 4
+description: Creates an Access List by directly assigning existing roles to members and owners, using the Teleport Web UI, tctl, or Terraform.
+tags:
+ - how-to
+ - identity-governance
+ - privileged-access
+enterprise: Identity Governance
+---
+
+{/* lint disable page-structure remark-lint */}
+
+A custom Access List directly assigns existing roles to members and owners.
+Unlike [Standing](./standing-access-list.mdx) and
+[Just-in-Time](./jit-access-list.mdx) Access Lists, it does not generate
+supporting roles for you — you pick from roles that already exist in your
+cluster.
+
+This guide will help you:
+
+- Decide when to use existing roles in an Access List
+- Create an Access List using the Teleport Web UI, `tctl`, or Terraform
+- Verify that members get access on login
+
+## When to use a custom Access List
+
+Assign roles directly when:
+
+- You already have roles in your cluster that capture the access you want to
+  grant, and you'd rather reuse them than have Teleport create supporting roles.
+- You need fine-grained control over the role and trait grants that isn't
+  exposed by Standing or Just-in-Time Access Lists.
+- You're comfortable editing the underlying roles yourself.
+
+If you'd rather have Teleport generate supporting roles from resource criteria,
+use the [Standing Access Guide](./standing-access-list.mdx) (access on
+login) or the [Just-in-Time Access Guide](./jit-access-list.mdx) (access on
+request).
+
+## Prerequisites
+
+(!docs/pages/includes/edition-prereqs-tabs.mdx edition="Teleport Enterprise" optionalClientNote=", required only if creating the list with \`tctl\` or Terraform"!)
+
+(!docs/pages/identity-governance/access-lists/includes/preset-prerequisites.mdx!)
+
+## Step 1/2. Create the Access List
+
+Choose how to create the list.
+
+<Tabs queryString="method">
+<TabItem value="webui" label="Web UI">
+
+In the Teleport Web UI, hover over **Add New** from the sidebar menu then click
+**Access List**.
+
+Enter a name and optional description for the list, then click **Use Custom Form Instead**.
+
+The Custom Form is a single page split into three sections. Fill them out top
+to bottom, then click **Create Access List** at the bottom.
+
+### Basic Information
+
+- **Title** — required. The display name of the list.
+- **Description** — optional context.
+- **Review recurrence** — how often the list must be reviewed (frequency and
+  day of month). Periodic reviews are how owners reaffirm that the right
+  members are still on the list.
+- **Deadline for first review** — the first review date. Pick a date in the
+  future.
+
+### List Owners
+
+Owners manage members and membership requirements, and conduct periodic
+access reviews.
+
+- **Eligibility (required roles)** (optional) — restrict who can be added as an
+  owner. A Teleport user assigned as an owner takes effect only if they hold
+  every role listed here; if they later lose one, ownership has no effect
+  until it is restored.
+
+![Owner Eligibility](../../../img/access-controls/access-lists/eligibility.png)
+
+- **Owners** — the users to enroll as owners.
+
+![Owners](../../../img/access-controls/access-lists/owners.png)
+
+- **Grants** (optional) — roles an owner receives by being an owner.
+  Typically used to grant the ability to review
+  [Access Requests](../access-requests/access-requests.mdx) for this
+  list — the preset
+  [`reviewer`](../../reference/access-controls/roles.mdx#preset-roles) role
+  is a common choice.
+
+![Owner Grants](../../../img/access-controls/access-lists/owner-grants.png)
+
+### Members
+
+Members are the users who receive the list's grants. Granting members access
+is the primary purpose of most Access Lists.
+
+- **Eligibility (required roles)** (optional) — restrict who can be a member. A
+  user added as a member takes effect only if they hold every role listed
+  here; if they lose one later, the list's grants no longer apply to them
+  until it is restored.
+
+![Member Eligibility](../../../img/access-controls/access-lists/eligibility.png)
+
+- **Members** — the users to enroll as members.
+
+![Members](../../../img/access-controls/access-lists/members.png)
+
+- **Grants** — the roles members receive by being on the list.
+
+![Member Grants](../../../img/access-controls/access-lists/member-grants.png)
+
+</TabItem>
+<TabItem value="tctl" label="tctl">
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-acl-create-version.mdx!)
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-login.mdx!)
+
+The following command creates a list that grants the `support-engineer` role to
+`bob`, and lets `alice` own and review it. Substitute the usernames and role
+names with ones that exist in your cluster:
+
+```code
+$ tctl acl create \
+    --title "Production access for support engineers" \
+    --description "Grant access to production to engineers in the support rotation." \
+    --audit-frequency 6 \
+    --audit-day 1 \
+    --owners alice \
+    --owner-required-roles manager \
+    --members bob \
+    --member-required-roles engineer \
+    --member-grant-roles support-engineer
+```
+
+See [`tctl acl create`](../../reference/cli/tctl.mdx#tctl-acl-create) for the full
+list of flags, including the trait equivalent of each grant and eligibility flag above.
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-flags-note.mdx!)
+
+</TabItem>
+<TabItem value="terraform" label="Terraform">
+
+`tctl acl create` accepts `--iac terraform` as of `tctl` v18.11.1.
+On earlier versions of `tctl`, write the Terraform configuration by hand as
+described in
+[Creating Access Lists with IaC](../../configuration/resource-guides/access-list.mdx).
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-iac-terraform-intro.mdx!)
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-login.mdx!)
+
+The following command generates Terraform configuration for a list that grants the
+`support-engineer` role to `bob`, and lets `alice` own and review it. Substitute
+the usernames and role names with ones that exist in your cluster:
+
+```code
+$ tctl acl create \
+    --title "Production access for support engineers" \
+    --description "Grant access to production to engineers in the support rotation." \
+    --owners alice \
+    --owner-required-roles manager \
+    --members bob \
+    --member-required-roles engineer \
+    --member-grant-roles support-engineer \
+    --iac terraform > access-list.tf
+```
+
+See [`tctl acl create`](../../reference/cli/tctl.mdx#tctl-acl-create) for the full
+list of flags, including the trait equivalent of each grant and eligibility flag above.
+
+The dry-run output is a complete Terraform configuration: a provider block, the
+Access List itself, and one member resource per user you passed to `--members`.
+The provider's `addr` is filled in from the cluster `tctl` is talking to, so
+your output will be similar to the following (Teleport automatically generates
+the Access List UUID, so the UUID and any names containing it will differ):
+
+```hcl
+# Terraform config for an Access List.
+
+terraform {
+  required_providers {
+    teleport = {
+      source  = "terraform.releases.teleport.dev/gravitational/teleport"
+      version = "~> (=teleport.major_version=).0"
+    }
+  }
+}
+
+provider "teleport" {
+  addr = "teleport.example.com:443"
+}
+
+resource "teleport_access_list" "acl-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  header = {
+    kind    = "access_list"
+    version = "v1"
+    metadata = {
+      name = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    }
+  }
+
+  spec = {
+    description = "Grant access to production to engineers in the support rotation."
+    owners = [{
+      membership_kind = "1"
+      name            = "alice"
+    }]
+    membership_requires = {
+      roles = ["engineer"]
+    }
+    ownership_requires = {
+      roles = ["manager"]
+    }
+    grants = {
+      roles = ["support-engineer"]
+    }
+    title = "Production access for support engineers"
+    type  = "static"
+  }
+}
+
+resource "teleport_access_list_member" "acl-member-bob_86c6a0d4" {
+  depends_on = [teleport_access_list.acl-0a1b2c3d-4e5f-6789-abcd-ef0123456789]
+
+  header = {
+    kind    = "access_list_member"
+    version = "v1"
+    metadata = {
+      name = "bob"
+    }
+  }
+
+  spec = {
+    access_list     = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    membership_kind = "1"
+  }
+}
+```
+
+(!docs/pages/identity-governance/access-lists/includes/terraform-apply.mdx!)
+
+</TabItem>
+</Tabs>
+
+## Step 2/2. Verify the access
+
+Log in as one of the members you added. The resources granted by the roles you
+assigned should appear in the resource list and you should be able to connect to
+them.
+
+## Next steps
+
+- Create an Access List whose members get access on login with the
+  [Standing Access Guide](./standing-access-list.mdx).
+- Create an Access List whose members request temporary access with the
+  [Just-in-Time Access Guide](./jit-access-list.mdx).
+- Group members by inheriting access from other lists with
+  [nested Access Lists](./nested-access-lists.mdx).
+- Manage the list from the command line after creating it — `tctl acl get`,
+  `tctl acl update`, `tctl acl users`, and `tctl acl rm` are documented in the
+  [`tctl` reference](../../reference/cli/tctl.mdx#tctl-acl-create).
+- Learn more about managing Access Lists as code with the
+  [Terraform provider and Kubernetes operator](../../configuration/resource-guides/access-list.mdx).

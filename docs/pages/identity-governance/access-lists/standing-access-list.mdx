@@ -1,0 +1,355 @@
+---
+title: Creating an Access List for Standing Access
+sidebar_label: Standing Access Lists
+sidebar_position: 3
+description: Creates an Access List whose members are automatically granted access to a defined set of resources on login, using the Teleport Web UI, tctl, or Terraform.
+tags:
+ - how-to
+ - identity-governance
+ - privileged-access
+enterprise: Identity Governance
+page_type: how-to
+---
+
+The **Standing Access Guide** creates an Access List whose members are automatically
+granted access to a defined set of resources when they log in. No Access Request
+is required.
+
+In this guide, you will:
+
+- Decide when a Standing Access List is the right fit
+- Create one using the Teleport Web UI, `tctl`, or Terraform
+- Verify that members get access on login
+
+{/* lint ignore page-structure remark-lint */}
+
+## When to use this flow
+
+Use a Standing Access List when:
+
+- Members need the access as part of their day-to-day work.
+- The set of resources is well-scoped (e.g. internal dashboards for the analytics team) and changes infrequently.
+- You want a single list to govern who has the access, with periodic reviews so
+  the membership is reaffirmed rather than left to drift.
+- You'd rather have Teleport generate the supporting roles than write role specs
+  by hand.
+
+If members should instead request temporary access, use the [Just-in-Time Access Guide](./jit-access-list.mdx) instead.
+
+## Prerequisites
+
+(!docs/pages/includes/edition-prereqs-tabs.mdx edition="Teleport Enterprise (v18.8.0 or higher)" optionalClientNote=", required only if creating the list with \`tctl\` or Terraform"!)
+
+(!docs/pages/identity-governance/access-lists/includes/preset-prerequisites.mdx!)
+
+## Step 1/2. Create the Access List
+
+Choose how to create the list.
+
+<Tabs queryString="method">
+<TabItem value="webui" label="Web UI">
+
+In the Teleport Web UI, hover over **Add New** from the sidebar menu then click **Access List**.
+
+Enter a name and optional description for the list.
+
+Click **Standing Access Guide** and click **Start Guide**.
+
+The guide steps you through:
+
+1. **Define Access to Resources** — for each resource type, specify the matching
+   criteria. Most resource types are matched by
+   [labels](../../zero-trust-access/rbac-get-started/labels.mdx); others may ask
+   you to select the resource itself. Members get access to anything that matches
+   when they log in.
+
+   (!docs/pages/identity-governance/access-lists/includes/preview-resources-warning.mdx!)
+
+1. **Define Resource Identities or Principals** — for resource types that need
+   them (e.g. SSH logins, database users, Kubernetes users/groups, etc.), specify which
+   principals members can use to connect.
+
+1. **Basic Information** — confirm the name and description of the Access List,
+   and select the next review date. Periodic reviews are how list owners reaffirm
+   that the right members are still on the list.
+
+1. **Define Membership** — add the users who should receive the access.
+
+1. **Define Ownership** — add the users responsible for managing the list and
+   reviewing membership.
+
+At the final **Deployment** step, click **Create Access List Now**. The list is
+created directly via the Teleport API and is immediately active.
+
+</TabItem>
+<TabItem value="tctl" label="tctl">
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-acl-create-version.mdx!)
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-login.mdx!)
+
+The following command creates a list that lets `bob` connect to SSH servers
+labeled `env: test` as the `ubuntu` OS user. The access applies as soon as `bob`
+logs in to Teleport. `alice` owns the list and reviews its membership.
+Substitute the usernames, roles, labels, and logins with ones that suit your
+cluster:
+
+```code
+$ tctl acl create \
+    --access-type standing \
+    --title "Standing access for support engineers" \
+    --description "Standing access to test servers." \
+    --audit-frequency 6 \
+    --audit-day 1 \
+    --owners alice \
+    --owner-required-roles manager \
+    --members bob \
+    --member-required-roles engineer \
+    --node-labels env=test \
+    --logins ubuntu
+```
+
+See [`tctl acl create`](../../reference/cli/tctl.mdx#tctl-acl-create) for the
+full list of flags.
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-flags-note.mdx!)
+
+</TabItem>
+<TabItem value="terraform" label="Terraform">
+
+`tctl acl create` accepts `--iac terraform` as of `tctl` v18.11.1.
+
+Optionally, use the **Web UI** guided flow to generate Terraform
+configuration. The **Web UI** displays the generated configuration as you work through
+each step. At the final **Deployment** step, choose Terraform for instructions
+to apply it.
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-iac-terraform-intro.mdx!)
+
+(!docs/pages/identity-governance/access-lists/includes/tctl-login.mdx!)
+
+The following command generates Terraform configuration for a list that lets
+`bob` connect to SSH servers labeled `env: test` as the `ubuntu` OS user. The
+access applies as soon as `bob` logs in to Teleport. `alice` owns the list and
+reviews its membership. Substitute the usernames, roles, labels, and logins with
+ones that suit your cluster:
+
+```code
+$ tctl acl create \
+    --access-type standing \
+    --title "Standing access for support engineers" \
+    --description "Standing access to test servers." \
+    --owners alice \
+    --owner-required-roles manager \
+    --members bob \
+    --member-required-roles engineer \
+    --node-labels env=test \
+    --logins ubuntu \
+    --iac terraform > access-list.tf
+```
+
+See [`tctl acl create`](../../reference/cli/tctl.mdx#tctl-acl-create) for the
+full list of flags.
+
+The dry-run output is a complete Terraform configuration: a provider block, the
+role definitions this Standing Access List needs, the Access List itself, and one
+member resource per user you passed to `--members`. The provider's `addr` is
+filled in from the cluster `tctl` is talking to, so your output will be similar
+to the following (Teleport automatically generates the Access List UUID, so the
+UUID and any names containing it will differ):
+
+```hcl
+# Terraform config for creating an Access List that grants members direct
+# access to Teleport resources defined in the associated roles.
+
+terraform {
+  required_providers {
+    teleport = {
+      source  = "terraform.releases.teleport.dev/gravitational/teleport"
+      version = "~> (=teleport.major_version=).0"
+    }
+  }
+}
+
+provider "teleport" {
+  addr = "teleport.example.com:443"
+}
+
+resource "teleport_role" "access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  version = "v8"
+
+  metadata = {
+    name = "access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    labels = {
+      "teleport.dev/iac-tool"                = "terraform"
+      "teleport.internal/access-list-preset" = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    }
+  }
+
+  spec = {
+    options = {
+      max_session_ttl    = "30h0m0s"
+      cert_format        = "standard"
+      enhanced_recording = ["command", "network"]
+      record_session = {
+        desktop = true
+        default = "best_effort"
+      }
+      desktop_clipboard         = true
+      desktop_directory_sharing = true
+      ssh_file_copy             = true
+    }
+    allow = {
+      logins = ["ubuntu"]
+      node_labels = {
+        env = ["test"]
+      }
+    }
+  }
+}
+
+# A role that requires requesting access to resources. Can optionally assign to any users outside of this access list.
+resource "teleport_role" "requester-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  version = "v8"
+
+  metadata = {
+    name = "requester-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    labels = {
+      "teleport.dev/iac-tool"                = "terraform"
+      "teleport.internal/access-list-preset" = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    }
+  }
+
+  spec = {
+    options = {
+      max_session_ttl    = "30h0m0s"
+      cert_format        = "standard"
+      enhanced_recording = ["command", "network"]
+      record_session = {
+        desktop = true
+        default = "best_effort"
+      }
+      desktop_clipboard         = true
+      desktop_directory_sharing = true
+      ssh_file_copy             = true
+    }
+    allow = {
+      request = {
+        search_as_roles = ["access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+      }
+    }
+  }
+}
+
+# A role that allows reviewing access requests (assigned to owners).
+resource "teleport_role" "reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  version = "v8"
+
+  metadata = {
+    name = "reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    labels = {
+      "teleport.dev/iac-tool"                = "terraform"
+      "teleport.internal/access-list-preset" = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    }
+  }
+
+  spec = {
+    options = {
+      max_session_ttl    = "30h0m0s"
+      cert_format        = "standard"
+      enhanced_recording = ["command", "network"]
+      record_session = {
+        desktop = true
+        default = "best_effort"
+      }
+      desktop_clipboard         = true
+      desktop_directory_sharing = true
+      ssh_file_copy             = true
+    }
+    allow = {
+      review_requests = {
+        roles            = ["access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+        preview_as_roles = ["access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+      }
+    }
+  }
+}
+
+resource "teleport_access_list" "acl-0a1b2c3d-4e5f-6789-abcd-ef0123456789" {
+  header = {
+    kind    = "access_list"
+    version = "v1"
+    metadata = {
+      name = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+      labels = {
+        "teleport.dev/iac-tool"                      = "terraform"
+        "teleport.internal/access-list-preset"       = "long-term"
+        "teleport.internal/access-list-preset-roles" = "reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789,requester-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789,access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+      }
+    }
+  }
+
+  spec = {
+    description = "Standing access to test servers."
+    owners = [{
+      membership_kind = "1"
+      name            = "alice"
+    }]
+    membership_requires = {
+      roles = ["engineer"]
+    }
+    ownership_requires = {
+      roles = ["manager"]
+    }
+    grants = {
+      roles = ["access-standard-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+    }
+    title = "Standing access for support engineers"
+    owner_grants = {
+      roles = ["reviewer-acl-preset-0a1b2c3d-4e5f-6789-abcd-ef0123456789"]
+    }
+    type = "static"
+  }
+}
+
+resource "teleport_access_list_member" "acl-member-bob_86c6a0d4" {
+  depends_on = [teleport_access_list.acl-0a1b2c3d-4e5f-6789-abcd-ef0123456789]
+
+  header = {
+    kind    = "access_list_member"
+    version = "v1"
+    metadata = {
+      name = "bob"
+    }
+  }
+
+  spec = {
+    access_list     = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    membership_kind = "1"
+  }
+}
+```
+
+(!docs/pages/identity-governance/access-lists/includes/terraform-apply.mdx!)
+
+</TabItem>
+</Tabs>
+
+(!docs/pages/identity-governance/access-lists/includes/editing-roles-warning.mdx!)
+
+## Step 2/2. Verify the access
+
+Log in as one of the members you added. The resources the list covers should
+appear in the resource list and you should be able to connect to them
+immediately.
+
+## Next steps
+
+- Create an Access List whose members request temporary access with the
+  [Just-in-Time Access Guide](./jit-access-list.mdx).
+- Create an Access List by assigning existing roles directly with the
+  [Custom Form](./custom-access-list.mdx).
+- Group members by inheriting access from other lists with
+  [nested Access Lists](./nested-access-lists.mdx).
+- Learn more about managing Access Lists as code with the
+  [Terraform provider and Kubernetes operator](../../configuration/resource-guides/access-list.mdx).

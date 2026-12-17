@@ -1,0 +1,134 @@
+---
+title: Discover AWS Resources in a Single Account
+sidebar_label: single-account
+description: Configure Teleport to discover resources in an AWS account.
+page_type: reference
+tags:
+ - infrastructure-as-code
+ - reference
+ - platform-wide
+---
+
+{/*
+    Auto-generated file.
+    Do not edit this directly in the docs/pages tree.
+    Instead, edit teleport/discovery/aws/examples/single-account/README.md
+    Then, regenerate the docs with `make -C integrations/terraform-modules docs`.
+*/}
+
+This page lists the configuration fields in a usage example of the
+teleport-discovery-aws Terraform module: single-account.
+## Teleport AWS Account Discovery Example
+
+Configuration in this directory creates AWS and Teleport resources necessary for Teleport to discover EC2 and EKS resources in a single AWS account.
+
+{/* BEGIN_TF_DOCS */}
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.0 |
+| aws | >= 5.0 |
+| teleport | >= 18.5.1 |
+| tls | >= 4.0 |
+
+## Providers
+
+No providers.
+
+## Modules
+
+| Name | Source | Version |
+| ---- | ------ | ------- |
+| aws\_discovery | ../.. | n/a |
+
+## Resources
+
+No resources.
+
+## Inputs
+
+No inputs.
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| aws\_discovery | n/a |
+{/* END_TF_DOCS */}
+## Source Code
+
+[View the single-account example source code for the teleport-discovery-aws module on GitHub](https://github.com/gravitational/teleport/tree/master/integrations/terraform-modules/teleport/discovery/aws/examples/single-account).
+
+```hcl
+################################################################################
+# teleport/discovery/aws/examples/single-account/main.tf
+################################################################################
+
+module "aws_discovery" {
+  source  = "terraform.releases.teleport.dev/teleport/discovery/aws"
+  version = "~> (=teleport.major_version=).0"
+
+  teleport_proxy_public_addr    = "example.teleport.sh:443"
+  teleport_discovery_group_name = "cloud-discovery-group"
+
+  # Discover EC2 instances and EKS clusters with separate matching rules.
+  # Both types accept "*" to discover across all enabled regions. The module
+  # adds account:ListRegions to the IAM policy automatically when "*" is used.
+  aws_matchers = [
+    {
+      types   = ["ec2"]
+      regions = ["*"]
+      tags = {
+        env = ["prod"]
+      }
+    },
+    {
+      types   = ["eks"]
+      regions = ["*"]
+      tags = {
+        team = ["platform"]
+      }
+      # Teleport's Kubernetes App Discovery will automatically identify and enroll HTTP applications running inside a Kubernetes cluster.
+      kube_app_discovery = true
+    }
+  ]
+
+  # Apply the additional Teleport label "origin=example" to all Teleport resources created by this module
+  apply_teleport_resource_labels = { origin = "example" }
+  # Apply the additional AWS tag "origin=example" to all AWS resources created by this module
+  apply_aws_tags = { origin = "example" }
+}
+
+################################################################################
+# teleport/discovery/aws/examples/single-account/outputs.tf
+################################################################################
+
+output "aws_discovery" {
+  value = module.aws_discovery
+}
+
+################################################################################
+# teleport/discovery/aws/examples/single-account/versions.tf
+################################################################################
+
+terraform {
+  required_version = ">= 1.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.0"
+    }
+    tls = {
+      source  = "hashicorp/tls"
+      version = ">= 4.0"
+    }
+    teleport = {
+      source  = "terraform.releases.teleport.dev/gravitational/teleport"
+      version = ">= 18.5.1"
+    }
+  }
+}
+
+```
