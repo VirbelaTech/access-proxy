@@ -21,7 +21,7 @@ lto = "thin"
 [workspace.dependencies]
 # Note: To use a local IronRDP repository as a crate (for example, ironrdp-cliprdr), define the dependency as follows:
 # ironrdp-cliprdr = { path = "/path/to/local/IronRDP/crates/ironrdp-cliprdr" }
-ironrdp-cliprdr = "0.7"
+ironrdp-cliprdr = "0.9"
 ironrdp-connector = "0.10"
 ironrdp-core = "0.2"
 ironrdp-displaycontrol = "0.8"
