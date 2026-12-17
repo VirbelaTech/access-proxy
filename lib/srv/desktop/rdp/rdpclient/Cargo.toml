@@ -36,7 +36,7 @@ sspi = { version = "^0.21.0", features = ["network_client"] }
 tokio = { version = "1.52", features = ["full"] }
 tokio-boring = { git = "https://github.com/gravitational/boring", rev = "99897308abb5976ea05625b8314c24b16eebb01b", optional = true }
 utf16string = "0.2.0"
-uuid = { version = ">=1.16, <1.24", features = ["v4"] } # 1.23 is required by sspi 0.21.1
+uuid = { version = ">=1.16, <1.30", features = ["v4"] } # 1.23 is required by sspi 0.21.1
 url = "2.5.8"
 picky = { version = "7.0.0-rc.23", default-features = false }
 picky-asn1-der = "0.5.6"
