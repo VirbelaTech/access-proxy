@@ -96,7 +96,7 @@ export function LoginComponent({
       )}
       {cfg.edition === 'oss' && (
         <Text textAlign="center" mt={3} mb={4} color="text.slightlyMuted">
-          Modified, unofficial AGPL-3.0 build of Teleport.{' '}
+          Modified, custom AGPL-3.0 build of Teleport.{' '}
           <Link href={SOURCE_CODE_URL} target="_blank">
             Source code
           </Link>
